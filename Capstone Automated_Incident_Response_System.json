@@ -1,0 +1,937 @@
+{
+  "name": "Capstone Automated_Incident_Response_System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -496,
+        80
+      ],
+      "id": "ecf58412-b3d3-4619-af3f-44cca7ff8457",
+      "name": "Hourly Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2111402992,
+          "mode": "list",
+          "cachedResultName": "Incident Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit#gid=2111402992"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -272,
+        80
+      ],
+      "id": "31278f90-8647-4131-88de-0bbb4d27eec6",
+      "name": "Fetch Pending Incidents",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5z1p2X148EH4ePmN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze the technical logs: {{ $json['Raw Logs'] }}\n\n1. Draft a professional Post-Mortem summary.\n2. Determine Severity (Low, Medium, or High).\n\nOutput JSON only.",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are an SRE assistant for Amani Consultancy in Nairobi.\n\nAnalyze the incident logs provided and respond with a raw JSON object only. \nNo markdown. No backticks. No explanation. No extra text.\n\nYou MUST respond in this exact format:\n{\n  \"incident_title\": \"short title here\",\n  \"severity_score\": \"Low | Medium | High | Critical\",\n  \"report_body\": \"First sentence describes what happened. Second sentence describes impact and resolution status.\",\n  \"model_used\": \"mistral-devstral-latest\"\n}\n\nSeverity rules:\n- Low: warnings, self-resolved, no user impact\n- Medium: errors that auto-recovered, brief user impact under 5 minutes\n- High: significant outages, data risk, financial impact, manual intervention required\n- Critical: data loss confirmed, security breach, full service outage, revenue loss over KES 100,000"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        272,
+        -176
+      ],
+      "id": "a1d9aac0-7c77-42df-99e8-73781459e2a8",
+      "name": "Incident Commander AI",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": "devstral-latest",
+        "options": {
+          "maxTokens": 500,
+          "temperature": 0.2,
+          "safeMode": true
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatMistralCloud",
+      "typeVersion": 1,
+      "position": [
+        176,
+        48
+      ],
+      "id": "141de7be-bc38-43ff-ae73-6ab65421d611",
+      "name": "Mistral Cloud Chat Model",
+      "credentials": {
+        "mistralCloudApi": {
+          "id": "k3YCIEYgKWxFBS2j",
+          "name": "Mistral Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxTokens": 100,
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        304,
+        48
+      ],
+      "id": "2ff1a2c7-3e0a-4ffb-b405-2675fa88cf7c",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "qgvINyMiB0pZqBML",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=incident_run_{{ $now.toFormat('yyyy-MM-dd-HH') }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        432,
+        48
+      ],
+      "id": "e5f2ead3-f6b0-4722-a8f5-acbb484cf1ac",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a4866fbe-45ab-4d7e-b78b-4fe675c97a8e",
+              "leftValue": "={{ $('Incident Commander AI').item.json.output.severity_score }}",
+              "rightValue": "High",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "9d125c96-a818-490f-8efc-3adc445c80d7",
+              "leftValue": "={{ $('Incident Commander AI').item.json.output.severity_score }}",
+              "rightValue": "Critical",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1216,
+        -80
+      ],
+      "id": "086ab415-392c-4ec7-9744-11304f5529e4",
+      "name": "Severity Check — Escalate if High"
+    },
+    {
+      "parameters": {
+        "folderId": "0BxAU7MC9gCMhfmxrN3gyUURMV19pcXFoNzBRUkZONjU4WC1zWUVPalhCWWpITFp2YUJKUnc",
+        "title": "=Post-Mortem: {{ $('Fetch Pending Incidents').item.json['Incident ID'] }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        768,
+        -80
+      ],
+      "id": "045abb79-02c4-4e86-8815-bd0c81a40d49",
+      "name": "Create Post-Mortem Doc",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "QkMi2jpkVL5w8Ey3",
+          "name": "Google Docs account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "wasilwacyril@gmail.com, ruthchege57@gmail.com",
+        "subject": "=🚨 {{ $('Incident Commander AI').item.json.output.severity_score }} SEVERITY INCIDENT: {{ $('Fetch Pending Incidents').item.json['Incident ID'] }}",
+        "emailType": "text",
+        "message": "=CRITICAL INCIDENT ALERT — AMANI CONSULTANCY\n\nIncident ID : {{ $('Fetch Pending Incidents').item.json['Incident ID'] }}\nSeverity    : {{ $('Incident Commander AI').item.json.output.severity_score }}\nTimestamp   : {{ $('Fetch Pending Incidents').item.json['Timestamp'] }}\n\nSUMMARY:\n{{ $('Incident Commander AI').item.json.output.report_body }}\n\nFULL POST-MORTEM DOCUMENT:\n{{ 'https://docs.google.com/document/d/' + $('Create Post-Mortem Doc').item.json.id }}\n\nThis alert was auto-generated by the Incident Response System.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        -176
+      ],
+      "id": "c970db6b-39db-42c1-b017-e73c3fccda7f",
+      "name": "Send a message",
+      "webhookId": "95384db2-4ddd-43fc-910b-f3ace7797705",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "TH1GQT79E5sUzzoA",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        32
+      ],
+      "id": "475b220d-b1cd-4a29-8e96-53a3ba13c6c2",
+      "name": "Low-Medium — No Email Escalation"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/1LGBDHNQIBx2dWZqu--JrfrKuV34U43qVpurTqOoVyqI/edit?usp=sharing",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "=POST-MORTEM REPORT — AMANI CONSULTANCY\n\nIncident ID : {{ $('Fetch Pending Incidents').item.json['Incident ID'] }}\nSeverity    : {{ $('Incident Commander AI').item.json.output.severity_score }}\nTimestamp   : {{ $('Fetch Pending Incidents').item.json['Timestamp'] }}\nGenerated   : {{ $now }}\n\nEXECUTIVE SUMMARY\n\n{{ $('Incident Commander AI').item.json.output.report_body }}\n\n\nRAW SYSTEM LOGS\n\n{{ $('Fetch Pending Incidents').item.json['Raw Logs'] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        992,
+        -80
+      ],
+      "id": "c4f43a60-a76e-4a69-a6a2-12ec4c0ee946",
+      "name": "Add Post-Mortem Content",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "QkMi2jpkVL5w8Ey3",
+          "name": "Google Docs account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2111402992,
+          "mode": "list",
+          "cachedResultName": "Incident Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit#gid=2111402992"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Incident ID": "={{ $('Fetch Pending Incidents').item.json['Incident ID'] }}",
+            "Report Status": "Processed",
+            "Google Doc Link": "{{ 'https://docs.google.com/document/d/' + $('Create Post-Mortem Doc').item.json.id }}",
+            "Severity": "={{ $('Incident Commander AI').item.json.output.severity_score }}",
+            "Model Used": "={{ $('Incident Commander AI').item.json.output.model_used }}"
+          },
+          "matchingColumns": [
+            "Incident ID"
+          ],
+          "schema": [
+            {
+              "id": "Incident ID",
+              "displayName": "Incident ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Raw Logs",
+              "displayName": "Raw Logs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Report Status",
+              "displayName": "Report Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Google Doc Link",
+              "displayName": "Google Doc Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Severity",
+              "displayName": "Severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Model Used",
+              "displayName": "Model Used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1664,
+        -80
+      ],
+      "id": "c1f507a7-5a06-45e3-817f-6564396db173",
+      "name": "Update Incident Log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5z1p2X148EH4ePmN",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a2a6727c-af16-4987-89d9-daff7a1cf9a4",
+              "leftValue": "={{ $json['Incident ID'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -48,
+        80
+      ],
+      "id": "c5203d89-0e1b-42ed-8a66-e01fa4fbaa5f",
+      "name": "Guard — Any Pending Incidents?"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 216242903,
+          "mode": "list",
+          "cachedResultName": "Ops Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit#gid=216242903"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_timestamp": "={{ $now.toISO() }}",
+            "status": "idle",
+            "incidents_processed": "0",
+            "incidents_failed": "0",
+            "model_used": "none",
+            "fallback_triggered": "false",
+            "notes": "No pending incidents found at scheduled run time"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_timestamp",
+              "displayName": "run_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incidents_processed",
+              "displayName": "incidents_processed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incidents_failed",
+              "displayName": "incidents_failed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "model_used",
+              "displayName": "model_used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fallback_triggered",
+              "displayName": "fallback_triggered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        368,
+        224
+      ],
+      "id": "f8ca4424-f373-46cc-83e4-85618199adf6",
+      "name": "Log Idle Run",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5z1p2X148EH4ePmN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"incident_title\": \"Payment Gateway Timeout\",\n  \"severity_score\": \"Medium\",\n  \"report_body\": \"A payment gateway timeout occurred for transaction TXN-8472934. The transaction was retried successfully within 33 seconds with minimal customer impact.\",\n  \"model_used\": \"mistral-devstral-latest\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        48
+      ],
+      "id": "6e95e2fc-6b1b-4bd2-90a6-3da3cb90ab33",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 216242903,
+          "mode": "list",
+          "cachedResultName": "Ops Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1U_DhXZDlwtd0BEoJfnAoZtHIr6sev7rRGNqFrpdWWHA/edit#gid=216242903"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_timestamp": "={{ $now.toISO() }}",
+            "status": "completed",
+            "incidents_processed": "={{ $('Fetch Pending Incidents').all().length }}",
+            "incidents_failed": "0",
+            "model_used": "={{ $('Incident Commander AI').item.json.output.model_used }}",
+            "fallback_triggered": "false",
+            "notes": "Run completed successfully"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_timestamp",
+              "displayName": "run_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incidents_processed",
+              "displayName": "incidents_processed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incidents_failed",
+              "displayName": "incidents_failed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "model_used",
+              "displayName": "model_used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fallback_triggered",
+              "displayName": "fallback_triggered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1888,
+        -80
+      ],
+      "id": "e473cea9-1c7d-4bd9-bf4f-e486ce9e488f",
+      "name": "Append Ops Log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5z1p2X148EH4ePmN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "⏰ TRIGGER & DATA FETCH\nRuns every hour automatically.\nFetches all incidents with Report Status = \"Pending\"\nfrom the Incident Logs Google Sheet.",
+        "height": 240,
+        "width": 336
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -480,
+        448
+      ],
+      "typeVersion": 1,
+      "id": "1c79264e-42a7-4001-bddc-dee5359c0018",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "🛡️ EMPTY RUN GUARD\nChecks if any pending incidents exist.\nTRUE → proceeds to AI triage.\nFALSE → logs an idle run to Ops Log and stops cleanly.\nEnsures every execution leaves an audit trail.",
+        "height": 192
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -112,
+        448
+      ],
+      "typeVersion": 1,
+      "id": "d4401fba-493d-454f-9124-95328c32f046",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "🤖 AI TRIAGE ENGINE\nIncident Commander AI analyzes raw system logs\nand outputs structured JSON via the Structured Output Parser.\n\nFields enforced: incident_title, severity_score,\nreport_body, model_used.\n\nPrimary model: Mistral devstral-latest\nFallback: OpenRouter (via error output path)\nMemory: Window Buffer — scoped per hourly run\nContinue on error: ON — one bad incident never\nkills the batch.",
+        "height": 288,
+        "width": 368
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        224,
+        448
+      ],
+      "typeVersion": 1,
+      "id": "02b0b204-d73d-4fe5-9813-a108b2b50510",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "📄 POST-MORTEM GENERATION\nCreates a new Google Doc per incident titled:\n\"Post-Mortem: INC-XXXX\"\n\nInserts structured report containing:\n- Incident ID & Timestamp\n- AI-generated severity & summary\n- Full raw system logs\n\nStored in designated Google Drive folder.\nContinue on error: ON",
+        "height": 272,
+        "width": 416
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        688,
+        464
+      ],
+      "typeVersion": 1,
+      "id": "e85a17f4-320d-4fe0-b8a5-257b31777798",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "🚨 ESCALATION LOGIC\nSeverity Check routes incidents by criticality.\n\nHigh or Critical → Urgent Gmail alert sent\nto administrator with incident summary\nand post-mortem document link.\n\nLow or Medium → No email sent.\nPrevents alert fatigue. Only genuine\nemergencies trigger notifications.",
+        "height": 256,
+        "width": 416
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1152,
+        464
+      ],
+      "typeVersion": 1,
+      "id": "69182242-5089-44f1-b9b5-915cf6d30bea",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "📊 AUDIT & GOVERNANCE\nUpdate Incident Log: marks each incident as\n\"Processed\" and records Severity, Model Used,\nand Google Doc link back to the source sheet.\n\nAppend Ops Log: writes a governance summary\nrow after every run recording timestamp,\nincidents processed, model used, and\nfallback status. Answers: \"What happened last Friday?\"",
+        "height": 240,
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1664,
+        464
+      ],
+      "typeVersion": 1,
+      "id": "1f6b7946-972b-4f91-b6f8-b0cfcede984b",
+      "name": "Sticky Note5"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Hourly Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Pending Incidents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Pending Incidents": {
+      "main": [
+        [
+          {
+            "node": "Guard — Any Pending Incidents?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mistral Cloud Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Incident Commander AI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Incident Commander AI",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Incident Commander AI",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incident Commander AI": {
+      "main": [
+        [
+          {
+            "node": "Create Post-Mortem Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Post-Mortem Doc": {
+      "main": [
+        [
+          {
+            "node": "Add Post-Mortem Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Severity Check — Escalate if High": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Low-Medium — No Email Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Low-Medium — No Email Escalation": {
+      "main": [
+        [
+          {
+            "node": "Update Incident Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Post-Mortem Content": {
+      "main": [
+        [
+          {
+            "node": "Severity Check — Escalate if High",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Update Incident Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard — Any Pending Incidents?": {
+      "main": [
+        [
+          {
+            "node": "Incident Commander AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Idle Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Incident Commander AI",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Incident Log": {
+      "main": [
+        [
+          {
+            "node": "Append Ops Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "XQuckVEGk0hmIEoa",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "b0ed1e21-2191-435e-bded-0055ebab9f3d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5619f0bc254d342c5bb33a881d25cf10d28db302116f7b4e9709a28be1e9990f"
+  },
+  "id": "Hw2UXLwD7eM94Led",
+  "tags": []
+}

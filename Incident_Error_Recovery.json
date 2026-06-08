@@ -1,0 +1,29 @@
+{
+  "name": "Incident_Error_Recovery",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b57a591c-7e8d-4780-a2f8-ff2f8fb024b5",
+      "name": "AIRS Error Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {},
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5ece8a52-c08b-43eb-baf7-19bdf3462749",
+  "meta": {
+    "instanceId": "5619f0bc254d342c5bb33a881d25cf10d28db302116f7b4e9709a28be1e9990f"
+  },
+  "id": "XQuckVEGk0hmIEoa",
+  "tags": []
+}
